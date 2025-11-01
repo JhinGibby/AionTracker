@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 public class LootEvent {
     LocalDateTime timestamp;
     String receiverName;
-    String itemName;
+    Integer itemId;      // primary identifier parsed from [item:<id>;...]
+    String itemName;     // optional descriptive name (may be null)
     int quantity;
 }

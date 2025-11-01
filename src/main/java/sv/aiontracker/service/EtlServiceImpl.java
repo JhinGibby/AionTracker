@@ -82,14 +82,21 @@ public class EtlServiceImpl implements EtlService {
                 fact.setDimDate(getOrCreateDate(event.getTimestamp().toLocalDate(), dateCache));
                 fact.setTargetPlayer(getOrCreatePlayer(event.getReceiverName(), playerCache));
 
-                try {
-                    String idStr = event.getItemName().replaceAll("[^\\d]", "");
-                    Integer gameItemId = Integer.parseInt(idStr);
-                    fact.setDimItem(getOrCreateItem(gameItemId, itemCache));
-                } catch (NumberFormatException e) {
-                    log.warn("Could not parse game item ID from string: {}", event.getItemName());
+                Integer gameItemId = event.getItemId();
+                if (gameItemId == null && event.getItemName() != null) {
+                    try {
+                        String idStr = event.getItemName().replaceAll("[^\\d]", "");
+                        gameItemId = idStr.isEmpty() ? null : Integer.parseInt(idStr);
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+
+                if (gameItemId == null) {
+                    log.warn("Missing game item ID for loot event at {}", event.getTimestamp());
                     continue;
                 }
+
+                fact.setDimItem(getOrCreateItem(gameItemId, itemCache));
 
                 fact.setLootQuantity(event.getQuantity());
                 factEvents.add(fact);

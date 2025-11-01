@@ -39,13 +39,15 @@ public class LogParser {
     private static final Pattern DEFENSE_EVADE = Pattern.compile("^You evaded (?<source>[\\w'\\.-]+(?:\\s[\\w'\\.-]+)*)'s attack\\.$");
     private static final Pattern DEFENSE_RESIST = Pattern.compile("^You have resisted the effect of (?<skill>.+?)\\.$");
     private static final Pattern LOOT_ACQUIRED = Pattern.compile("^You have acquired (?:(?<qty>\\d+) )?\\[item:(?<id>\\d+);ver\\d+;.*?\\](?:\\(s\\))?\\.$");
-    private static final Pattern LOOT_RECEIVED = Pattern.compile("^\\[item:(?<id>\\d+);ver\\d+;.*?\\] has been received.*$");
+    private static final Pattern LOOT_RECEIVED = Pattern.compile("^\\[item:(?<id>\\d+);ver\\d+;.*?\\] has been received(?: by (?<receiver>.+?))?\\.$");
     private static final Pattern RESOURCE_KINAH_EARNED = Pattern.compile("^You have earned (?<amount>[\\d,]+) Kinah\\.$");
     private static final Pattern RESOURCE_KINAH_SPENT = Pattern.compile("^You spent (?<amount>[\\d,]+) Kinah\\.$");
     private static final Pattern RESOURCE_AP_GAINED = Pattern.compile("^You have gained (?<amount>[\\d,]+) Abyss Points\\.$");
     private static final Pattern RESOURCE_XP_GAINED = Pattern.compile("^You have gained (?<amount>[\\d,]+) XP from (?<source>.+?)(?: \\(Energy of Repose [\\d,]+\\))?\\.$");
     private static final Pattern MANA_RECOVERED_SKILL = Pattern.compile("^You recovered (?<amount>[\\d,]+) MP after using (?<skill>.+?)\\.$");
     private static final Pattern MANA_RECOVERED_EFFECT = Pattern.compile("^You recovered (?<amount>[\\d,]+) MP due to the effect of (?<skill>.+?)\\.$");
+    private static final Pattern ZONE_ENTERED = Pattern.compile("^You have entered (?<zone>.+?)\\.$");
+    private static final Pattern ZONE_LEFT = Pattern.compile("^You have left (?<zone>.+?)\\.$");
 
     // ==== IGNORE Patterns (noise/system/chat) ====
     private static final Pattern IGNORE_CHAT_CHANNEL = Pattern.compile("^\\[[0-9]+\\.[A-Za-z]+\\].*");
@@ -62,6 +64,7 @@ public class LogParser {
         List<DefenseEvent> defenseEvents = new ArrayList<>();
         List<ResourceEvent> resourceEvents = new ArrayList<>();
         List<ManaEvent> manaEvents = new ArrayList<>();
+        List<ZoneEvent> zoneEvents = new ArrayList<>();
         List<String> unmatchedLines = new ArrayList<>();
 
         for (String raw : logLines) {
@@ -90,13 +93,14 @@ public class LogParser {
                     parseDefense(message, timestamp, defenseEvents, unmatchedLines) ||
                     parseResource(message, timestamp, resourceEvents, unmatchedLines) ||
                     parseMana(message, timestamp, manaEvents, unmatchedLines) ||
-                    parseLoot(message, timestamp, lootEvents, unmatchedLines);
+                    parseLoot(message, timestamp, lootEvents, unmatchedLines) ||
+                    parseZone(message, timestamp, zoneEvents);
 
             if (!matched) {
                 unmatchedLines.add(line);
             }
         }
-        return new LogParseResult(damageEvents, healingEvents, lootEvents, defenseEvents, resourceEvents, manaEvents, unmatchedLines);
+        return new LogParseResult(damageEvents, healingEvents, lootEvents, defenseEvents, resourceEvents, manaEvents, zoneEvents, unmatchedLines);
     }
 
     private boolean parseResource(String line, LocalDateTime timestamp, List<ResourceEvent> resourceEvents, List<String> unmatchedLines) {
@@ -242,16 +246,34 @@ public class LogParser {
 
         m = LOOT_ACQUIRED.matcher(line);
         if (m.matches()) {
-            lootEvents.add(new LootEvent(timestamp, characterName, "Item ID " + m.group("id"), (int) (m.group("qty") != null ? parseAmount(m.group("qty"), unmatchedLines) : 1)));
+            int qty = (int) (m.group("qty") != null ? parseAmount(m.group("qty"), unmatchedLines) : 1);
+            int id = Integer.parseInt(m.group("id"));
+            lootEvents.add(new LootEvent(timestamp, characterName, id, null, qty));
             return true;
         }
 
         m = LOOT_RECEIVED.matcher(line);
         if (m.matches()) {
-            lootEvents.add(new LootEvent(timestamp, characterName, "Item ID " + m.group("id"), 1));
+            int id = Integer.parseInt(m.group("id"));
+            String receiver = m.group("receiver") != null ? m.group("receiver") : characterName;
+            lootEvents.add(new LootEvent(timestamp, receiver, id, null, 1));
             return true;
         }
 
+        return false;
+    }
+
+    private boolean parseZone(String line, LocalDateTime timestamp, List<ZoneEvent> zoneEvents) {
+        Matcher m = ZONE_ENTERED.matcher(line);
+        if (m.matches()) {
+            zoneEvents.add(new ZoneEvent(timestamp, m.group("zone"), true));
+            return true;
+        }
+        m = ZONE_LEFT.matcher(line);
+        if (m.matches()) {
+            zoneEvents.add(new ZoneEvent(timestamp, m.group("zone"), false));
+            return true;
+        }
         return false;
     }
 
